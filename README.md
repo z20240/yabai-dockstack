@@ -32,13 +32,12 @@ dock preview, window switcher, cmd-tab replacement, menu bar, Mission Control al
 
 It is a clean Swift rewrite — **not** a fork of stackline (which required Hammerspoon).
 
-## What's new — v0.4.1
+## What's new — v0.4.2
 
-- **Tray apps are back in the switcher** — windows that close to the tray and
-  come back (LINE, dockstack's own Settings) showed up nowhere after v0.4.0:
-  yabai loses their AX reference. They now appear in the switcher, Spaces View,
-  window strip, menu and Dock preview again, and clicking them focuses the app.
-- Windows really closed to the tray (Surfshark, Gather's main window) stay hidden.
+- **Hyper Key repairs itself** — macOS sometimes clears the key mapping behind
+  the Hyper Key (after sleep/wake, re-login or a Modifier Keys change), turning
+  Caps Lock back into Caps Lock until a relaunch. dockstack now notices and puts
+  the mapping back within a few seconds.
 
 Full history: [CHANGELOG.md](CHANGELOG.md) ·
 [Releases](https://github.com/z20240/yabai-dockstack/releases)

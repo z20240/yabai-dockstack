@@ -3,6 +3,16 @@
 All notable changes to yabai-dockstack. Full release notes and downloads live on
 the [GitHub Releases](https://github.com/z20240/yabai-dockstack/releases) page.
 
+## v0.4.2 — 2026-12-15
+
+- **Fix: Hyper Key stopped working after a while.** macOS can clear the
+  `hidutil` key mapping (source key → F18) behind dockstack's back — after
+  sleep/wake, re-login, a HID restart or a change under System Settings ›
+  Keyboard › Modifier Keys — while the event tap keeps running, so Caps Lock
+  (or your chosen key) went back to normal until a relaunch. The 5-second health
+  check now also checks the mapping and puts it back, so the Hyper Key recovers
+  within seconds.
+
 ## v0.4.1 — 2026-11-13
 
 - **Fix: tray apps vanished from the switcher.** v0.4.0 dropped every window yabai

@@ -28,12 +28,11 @@ dock 預覽、視窗切換器、cmd-tab 替代、選單列、Mission Control 替
 
 這是用 Swift 重寫的乾淨版本,**不是** stackline 的 fork(stackline 需要 Hammerspoon)。
 
-## 最新變更 — v0.4.1
+## 最新變更 — v0.4.2
 
-- **Tray 型 app 回到 switcher** —— 關到 tray 再叫回來的視窗(LINE、dockstack 自己的設定視窗)
-  在 v0.4.0 會整個消失,因為 yabai 弄丟了它們的 AX reference。現在 switcher、Spaces View、
-  window strip、選單和 Dock preview 都會再顯示它們,點擊也能正確 focus。
-- 真的關到 tray 的視窗(Surfshark、Gather 主視窗)一樣不顯示。
+- **Hyper Key 會自己修好** —— macOS 有時會清掉 Hyper Key 背後的按鍵對應(睡眠/喚醒、重新登入、
+  改過「修飾鍵」設定之後),讓 Caps Lock 變回普通的 Caps Lock,以前要重開 App 才會恢復。
+  現在 dockstack 會偵測到並在幾秒內自動補回。
 
 完整紀錄:[CHANGELOG.md](CHANGELOG.md) ·
 [Releases](https://github.com/z20240/yabai-dockstack/releases)
