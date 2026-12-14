@@ -8,8 +8,8 @@
 # launches without a Gatekeeper prompt. Update `version` + `sha256` after each
 # release (scripts/release.sh prints the sha256).
 cask "yabai-dockstack" do
-  version "0.4.1"
-  sha256 "c475f7275a7fdc3acd83e87349528917a0b7b47debd4630139a62a91efc73bec"
+  version "0.4.2"
+  sha256 "6c74636e2698136be8600f8a86397ebe0f766240cb7dce6228358c96cd73cb4c"
 
   url "https://github.com/z20240/yabai-dockstack/releases/download/v#{version}/yabai-dockstack-#{version}.zip"
   name "yabai-dockstack"
