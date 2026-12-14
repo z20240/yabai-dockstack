@@ -45,6 +45,13 @@ public final class HyperKeyController {
 
     // MARK: - hidutil
 
+    /// Whether our `source → F18` mapping is currently in effect. True when
+    /// unreadable, so an odd `hidutil` reply never triggers a rewrite loop.
+    public func isMapped(_ source: HyperSource) -> Bool {
+        guard let current = HyperKeyMapping.parse(Self.hidutil(["property", "--get", "UserKeyMapping"])) else { return true }
+        return HyperKeyMapping.contains(current, source: source)
+    }
+
     private func setMapping(_ source: HyperSource) {
         guard let current = HyperKeyMapping.parse(Self.hidutil(["property", "--get", "UserKeyMapping"])) else {
             NSLog("yabai-dockstack: unreadable hidutil mapping — leaving it untouched")

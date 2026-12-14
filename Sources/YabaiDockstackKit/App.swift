@@ -407,11 +407,14 @@ public enum YabaiDockstack {
             ensureDockController()
             ensureSwitcherTap()
             // Start the Hyper Key once Accessibility is granted (no relaunch);
-            // stop it — restoring the key — if Accessibility is revoked.
-            switch HyperKeyPlan.health(configured: HyperSource(rawValue: config.hyperKey) ?? .none,
+            // stop it — restoring the key — if Accessibility is revoked; re-apply
+            // the hidutil mapping if the system wiped it while the tap ran.
+            let hyperSource = HyperSource(rawValue: config.hyperKey) ?? .none
+            switch HyperKeyPlan.health(configured: hyperSource,
                                        ax: PermissionsHelper.hasAccessibility(),
-                                       running: hyperKey.isRunning) {
-            case .start, .stop: applyHyperKey()
+                                       running: hyperKey.isRunning,
+                                       mapped: hyperKey.isRunning ? hyperKey.isMapped(hyperSource) : true) {
+            case .start, .stop, .remap: applyHyperKey()
             case .keep: break
             }
             guard client.isAvailable() else { return }

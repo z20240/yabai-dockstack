@@ -954,6 +954,16 @@ do {
     check(HyperKeyPlan.health(configured: .capsLock, ax: false, running: true) == .stop, "health: stop when AX revoked mid-run")
     check(HyperKeyPlan.health(configured: .capsLock, ax: true, running: true) == .keep, "health: keep when running")
     check(HyperKeyPlan.health(configured: .none, ax: true, running: false) == .keep, "health: off stays off")
+    check(HyperKeyPlan.health(configured: .capsLock, ax: true, running: true, mapped: false) == .remap,
+          "health: re-apply mapping wiped while tap runs")
+    check(HyperKeyPlan.health(configured: .capsLock, ax: false, running: true, mapped: false) == .stop,
+          "health: AX revoked wins over remap")
+    do {
+        let ours: [String: UInt64] = ["HIDKeyboardModifierMappingSrc": 0x700000039, "HIDKeyboardModifierMappingDst": HyperKeyMapping.f18]
+        check(HyperKeyMapping.contains([ours], source: .capsLock), "mapping present → contains")
+        check(!HyperKeyMapping.contains([], source: .capsLock), "wiped mapping → not contained")
+        check(!HyperKeyMapping.contains([ours], source: .rightCommand), "other source's entry doesn't count")
+    }
     check(HyperKeyPlan.mapping(configured: .capsLock, tapRunning: false) == HyperSource.none, "no remap without a running tap")
     check(HyperKeyPlan.mapping(configured: .capsLock, tapRunning: true) == .capsLock, "remap once tap runs")
     check(HyperKeyMapping.parse("hidutil: error") == nil, "unparseable hidutil output → nil, not []")

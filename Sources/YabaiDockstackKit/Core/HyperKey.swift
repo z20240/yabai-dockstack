@@ -50,6 +50,14 @@ public enum HyperKeyMapping {
         return out
     }
 
+    /// Whether `existing` already holds our `source → F18` entry. Used to notice
+    /// the mapping being wiped behind our back (sleep/wake, re-login, HID
+    /// restart, System Settings › Modifier Keys) while the tap keeps running.
+    public static func contains(_ existing: [[String: UInt64]], source: HyperSource) -> Bool {
+        guard let usage = source.hidUsage else { return true }
+        return existing.contains { $0[srcKey] == usage && $0[dstKey] == f18 }
+    }
+
     /// Argument for `hidutil property --set`.
     public static func hidutilJSON(_ mappings: [[String: UInt64]]) -> String {
         let obj: [String: Any] = ["UserKeyMapping": mappings]
@@ -118,14 +126,16 @@ public struct HyperKeyReducer: Equatable {
 
 /// Decisions that keep the Hyper Key from ever leaving its source key dead.
 public enum HyperKeyPlan {
-    public enum Health: Equatable { case start, stop, keep }
+    public enum Health: Equatable { case start, stop, remap, keep }
 
     /// Periodic check: start once Accessibility is granted; stop (restoring the
-    /// key) if it was revoked while running.
-    public static func health(configured: HyperSource, ax: Bool, running: Bool) -> Health {
+    /// key) if it was revoked while running; re-apply the `hidutil` mapping if
+    /// something wiped it while the tap kept running (else the key goes inert).
+    public static func health(configured: HyperSource, ax: Bool, running: Bool, mapped: Bool = true) -> Health {
         guard configured != .none else { return .keep }
         if running && !ax { return .stop }
         if !running && ax { return .start }
+        if running && !mapped { return .remap }
         return .keep
     }
 

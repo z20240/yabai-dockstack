@@ -8,6 +8,13 @@ final class ReviewFixTests: XCTestCase {
         XCTAssertEqual(HyperKeyPlan.health(configured: .capsLock, ax: false, running: true), .stop)
         XCTAssertEqual(HyperKeyPlan.health(configured: .capsLock, ax: true, running: true), .keep)
         XCTAssertEqual(HyperKeyPlan.health(configured: .none, ax: true, running: false), .keep)
+        // Mapping wiped by the system while the tap runs → re-apply it.
+        XCTAssertEqual(HyperKeyPlan.health(configured: .capsLock, ax: true, running: true, mapped: false), .remap)
+        XCTAssertEqual(HyperKeyPlan.health(configured: .capsLock, ax: false, running: true, mapped: false), .stop)
+        let ours: [String: UInt64] = ["HIDKeyboardModifierMappingSrc": 0x700000039, "HIDKeyboardModifierMappingDst": HyperKeyMapping.f18]
+        XCTAssertTrue(HyperKeyMapping.contains([ours], source: .capsLock))
+        XCTAssertFalse(HyperKeyMapping.contains([], source: .capsLock))
+        XCTAssertFalse(HyperKeyMapping.contains([ours], source: .rightCommand))
         // The source key is only remapped once the tap is actually running.
         XCTAssertEqual(HyperKeyPlan.mapping(configured: .capsLock, tapRunning: false), HyperSource.none)
         XCTAssertEqual(HyperKeyPlan.mapping(configured: .capsLock, tapRunning: true), .capsLock)
