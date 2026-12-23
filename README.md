@@ -32,12 +32,11 @@ dock preview, window switcher, cmd-tab replacement, menu bar, Mission Control al
 
 It is a clean Swift rewrite — **not** a fork of stackline (which required Hammerspoon).
 
-## What's new — v0.4.2
+## What's new — v0.4.3
 
-- **Hyper Key repairs itself** — macOS sometimes clears the key mapping behind
-  the Hyper Key (after sleep/wake, re-login or a Modifier Keys change), turning
-  Caps Lock back into Caps Lock until a relaunch. dockstack now notices and puts
-  the mapping back within a few seconds.
+- **Hyper Key works on newer macOS** — macOS changed the output of `hidutil`, the
+  tool behind the Hyper Key, so dockstack never set up the key mapping and the
+  v0.4.2 self-repair didn't kick in. Both formats are now supported.
 
 Full history: [CHANGELOG.md](CHANGELOG.md) ·
 [Releases](https://github.com/z20240/yabai-dockstack/releases)

@@ -3,6 +3,15 @@
 All notable changes to yabai-dockstack. Full release notes and downloads live on
 the [GitHub Releases](https://github.com/z20240/yabai-dockstack/releases) page.
 
+## v0.4.3 — 2026-12-24
+
+- **Fix: Hyper Key did nothing on newer macOS.** `hidutil property --get` now
+  prints a table with one row per input device instead of a single list.
+  dockstack couldn't read it, so it never set up the key mapping, and the
+  v0.4.2 self-repair wrongly assumed the mapping was still there. Both output
+  formats are now understood, so the Hyper Key works at launch and repairs
+  itself within seconds if the mapping is cleared.
+
 ## v0.4.2 — 2026-12-15
 
 - **Fix: Hyper Key stopped working after a while.** macOS can clear the

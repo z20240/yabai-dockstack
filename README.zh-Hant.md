@@ -28,11 +28,10 @@ dock 預覽、視窗切換器、cmd-tab 替代、選單列、Mission Control 替
 
 這是用 Swift 重寫的乾淨版本,**不是** stackline 的 fork(stackline 需要 Hammerspoon)。
 
-## 最新變更 — v0.4.2
+## 最新變更 — v0.4.3
 
-- **Hyper Key 會自己修好** —— macOS 有時會清掉 Hyper Key 背後的按鍵對應(睡眠/喚醒、重新登入、
-  改過「修飾鍵」設定之後),讓 Caps Lock 變回普通的 Caps Lock,以前要重開 App 才會恢復。
-  現在 dockstack 會偵測到並在幾秒內自動補回。
+- **Hyper Key 在新版 macOS 恢復正常** —— macOS 改了 `hidutil`(Hyper Key 背後的工具)的輸出格式,
+  導致 dockstack 沒有設定按鍵對應,v0.4.2 的自動修復也不會觸發。現在新舊兩種格式都支援。
 
 完整紀錄:[CHANGELOG.md](CHANGELOG.md) ·
 [Releases](https://github.com/z20240/yabai-dockstack/releases)
