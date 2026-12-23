@@ -29,10 +29,35 @@ public enum HyperKeyMapping {
     static let srcKey = "HIDKeyboardModifierMappingSrc"
     static let dstKey = "HIDKeyboardModifierMappingDst"
 
-    /// Parses `hidutil property --get UserKeyMapping` output (OpenStep plist, or
-    /// "(null)"). Nil when unreadable — callers must not mistake that for "no
-    /// mappings" and overwrite the user's own.
+    /// Parses `hidutil property --get UserKeyMapping` output: a bare value, or on
+    /// newer macOS a "RegistryID Key Value" table with one value per HID service
+    /// (merged here, duplicates dropped). Nil when unreadable — callers must not
+    /// mistake that for "no mappings" and overwrite the user's own.
     public static func parse(_ output: String) -> [[String: UInt64]]? {
+        let lines = output.split(separator: "\n", omittingEmptySubsequences: true)
+        guard let header = lines.first, header.hasPrefix("RegistryID") else { return parseValue(output) }
+        var values: [String] = []
+        for line in lines.dropFirst() {
+            let columns = line.split(maxSplits: 2, whereSeparator: { $0.isWhitespace })
+            if columns.count == 3, columns[1] == "UserKeyMapping", UInt64(columns[0], radix: 16) != nil {
+                values.append(String(columns[2]))
+            } else if values.isEmpty {
+                return nil
+            } else {
+                values[values.count - 1] += "\n" + line
+            }
+        }
+        guard !values.isEmpty else { return nil }
+        var merged: [[String: UInt64]] = []
+        for value in values {
+            guard let entries = parseValue(value) else { return nil }
+            for entry in entries where !merged.contains(entry) { merged.append(entry) }
+        }
+        return merged
+    }
+
+    /// One value: an OpenStep plist array, or "(null)".
+    private static func parseValue(_ output: String) -> [[String: UInt64]]? {
         if output.trimmingCharacters(in: .whitespacesAndNewlines) == "(null)" { return [] }
         guard let data = output.data(using: .utf8),
               let list = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [[String: Any]]

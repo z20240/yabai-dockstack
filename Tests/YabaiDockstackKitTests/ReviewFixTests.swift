@@ -24,6 +24,14 @@ final class ReviewFixTests: XCTestCase {
         XCTAssertNil(HyperKeyMapping.parse("hidutil: error"))
         XCTAssertEqual(HyperKeyMapping.parse("(null)"), [])
         XCTAssertEqual(HyperKeyMapping.parse("(\n)"), [])
+        // Newer macOS prints one row per HID service instead of a bare plist.
+        let header = "RegistryID  Key                   Value\n"
+        let caps = "(\n        {\n        HIDKeyboardModifierMappingDst = 30064771181;\n        HIDKeyboardModifierMappingSrc = 30064771129;\n    }\n)\n"
+        let capsEntry: [String: UInt64] = ["HIDKeyboardModifierMappingSrc": 0x700000039, "HIDKeyboardModifierMappingDst": HyperKeyMapping.f18]
+        XCTAssertEqual(HyperKeyMapping.parse(header + "100000e1e   UserKeyMapping   (null)\n100000df6   UserKeyMapping   (null)\n"), [])
+        XCTAssertEqual(HyperKeyMapping.parse(header + "100000e1e   UserKeyMapping   " + caps + "100000df6   UserKeyMapping   (null)\n100000dce   UserKeyMapping   " + caps), [capsEntry])
+        XCTAssertNil(HyperKeyMapping.parse(header + "100000e1e   UserKeyMapping   garbage {\n"))
+        XCTAssertNil(HyperKeyMapping.parse(header))
     }
 
     func testMissedHyperUpReleasesModifiers() {

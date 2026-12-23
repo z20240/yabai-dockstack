@@ -968,6 +968,18 @@ do {
     check(HyperKeyPlan.mapping(configured: .capsLock, tapRunning: true) == .capsLock, "remap once tap runs")
     check(HyperKeyMapping.parse("hidutil: error") == nil, "unparseable hidutil output → nil, not []")
     check(HyperKeyMapping.parse("(\n)") == [], "empty hidutil list → []")
+    do {
+        // Newer macOS prints one row per HID service instead of a bare plist.
+        let header = "RegistryID  Key                   Value\n"
+        let caps = "(\n        {\n        HIDKeyboardModifierMappingDst = 30064771181;\n        HIDKeyboardModifierMappingSrc = 30064771129;\n    }\n)\n"
+        let ours: [String: UInt64] = ["HIDKeyboardModifierMappingSrc": 0x700000039, "HIDKeyboardModifierMappingDst": HyperKeyMapping.f18]
+        check(HyperKeyMapping.parse(header + "100000e1e   UserKeyMapping   (null)\n100000df6   UserKeyMapping   (null)\n") == [],
+              "hidutil table, all (null) → no mappings")
+        check(HyperKeyMapping.parse(header + "100000e1e   UserKeyMapping   " + caps + "100000df6   UserKeyMapping   (null)\n100000dce   UserKeyMapping   " + caps) == [ours],
+              "hidutil table → deduplicated mappings")
+        check(HyperKeyMapping.parse(header + "100000e1e   UserKeyMapping   garbage {\n") == nil, "hidutil table, bad row → nil")
+        check(HyperKeyMapping.parse(header) == nil, "hidutil table without rows → nil")
+    }
     var r = HyperKeyReducer()
     _ = r.handle(.hyperDown); _ = r.handle(.keyDown)
     check(r.handle(.hyperFoundUp) == .releaseModifiers && r.handle(.hyperUp) == .swallow,
