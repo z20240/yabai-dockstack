@@ -4,6 +4,33 @@ import XCTest
 
 final class SwitcherControllerTests: XCTestCase {
     @MainActor
+    func testClickSelectedTileAfterDragExitNeedsNoHoverReentry() async throws {
+        _ = NSApplication.shared
+        // Use a real window number so the visibility probe keeps the fixture.
+        let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+                             styleMask: .borderless, backing: .buffered, defer: false)
+        let id = window.windowNumber
+        let panel = SpacesPanel()
+        let controller = SwitcherController(client: YabaiClient(yabaiPath: "/usr/bin/true"),
+                                            cache: ThumbnailCache(), config: .defaults,
+                                            panel: SwitcherPanel(), spacesPanel: panel)
+        defer { controller.cancel(); window.orderOut(nil) }
+        controller.noteWindows([YabaiWindow(id: id, pid: Int(getpid()), app: "Test", title: "Moved",
+            frame: YRect(x: 0, y: 0, w: 100, h: 100), display: 1, space: 2, stackIndex: 0, hasFocus: false)])
+        // Drain noteWindows before opening, then exercise the callbacks before the async refresh.
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        XCTAssertTrue(controller.open(scope: .allWindows, sticky: true))
+        XCTAssertNotNil(panel.tileFrames[id])
+        panel.onHoverExit?(id)
+        controller.commit()
+        XCTAssertTrue(controller.isOpen, "Enter still requires a highlight")
+        panel.onClick?(id)
+        XCTAssertFalse(controller.isOpen, "Clicking the moved tile must commit without another hover")
+    }
+
+    @MainActor
     func testFirstSearchOpenUsesOnlySpacesPanelBeforeAndAfterLoading() async throws {
         _ = NSApplication.shared
         let directory = FileManager.default.temporaryDirectory

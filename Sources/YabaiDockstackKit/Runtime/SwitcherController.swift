@@ -99,9 +99,10 @@ public final class SwitcherController {
             self.spacesPanel.updateSelection(nil)
         }
         spacesPanel.onClick = { [weak self] id in
-            guard let self, let idx = self.items.firstIndex(where: { $0.id == id }) else { return }
-            self.select(idx)
-            self.commit()
+            // A drop can clear hover while preserving selection. The click
+            // identifies its own target, even before the pointer re-enters.
+            guard let self, self.items.contains(where: { $0.id == id }) else { return }
+            self.commit(windowID: id)
         }
         spacesPanel.onCloseItem = { [weak self] id in
             guard let self, let idx = self.items.firstIndex(where: { $0.id == id }) else { return }
@@ -219,7 +220,10 @@ public final class SwitcherController {
     public func commit() {
         // Search switcher with nothing matching or nothing highlighted: Enter does nothing.
         guard let idx = actionIndex else { if !sticky { cancel() }; return }
-        let id = items[idx].id
+        commit(windowID: items[idx].id)
+    }
+
+    private func commit(windowID id: Int) {
         mru.touch(id)
         lastCommitID = id
         lastCommitAt = Date()
