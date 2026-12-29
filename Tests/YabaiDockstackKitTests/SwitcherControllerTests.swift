@@ -4,6 +4,53 @@ import XCTest
 
 final class SwitcherControllerTests: XCTestCase {
     @MainActor
+    func testDropRestoresOutlineOnDestinationWithoutPointerMovement() async throws {
+        _ = NSApplication.shared
+        let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+                             styleMask: .borderless, backing: .buffered, defer: false)
+        let id = window.windowNumber
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let executable = dir.appendingPathComponent("yabai")
+        try """
+        #!/bin/sh
+        case "$*" in
+          *--spaces*) echo '[{"index":1,"display":1},{"index":2,"display":1}]' ;;
+          *--windows*)
+            space=1
+            if test -f "$0.moved"; then space=2; fi
+            echo '[{"id":\(id),"pid":\(getpid()),"app":"Test","frame":{"x":0,"y":0,"w":100,"h":100},"display":1,"space":'$space',"stack-index":0,"has-focus":false}]' ;;
+          *"--space 2") touch "$0.moved" ;;
+        esac
+        """.write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        let client = YabaiClient(yabaiPath: executable.path)
+        let panel = SpacesPanel()
+        let controller = SwitcherController(client: client, cache: ThumbnailCache(), config: .defaults,
+                                            panel: SwitcherPanel(), spacesPanel: panel, saAvailable: true)
+        controller.mover = WindowSpaceMover(client: client, spaceMover: SpaceMover(client: client),
+                                            saAvailable: { true })
+        defer { controller.cancel(); window.orderOut(nil) }
+        XCTAssertTrue(controller.open(scope: .allWindows, sticky: true))
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            panel.tileFrames[id] != nil
+        }, object: nil)
+        await fulfillment(of: [loaded], timeout: 5)
+        let source = try XCTUnwrap(panel.tileFrames[id])
+        controller.cycle(forward: true)
+        XCTAssertEqual(panel.selectedID, id)
+        panel.onHoverExit?(id)
+        XCTAssertNil(panel.selectedID)
+        panel.onWindowDrop?(id, 2)
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            panel.tileFrames[id].map { $0 != source } ?? false
+        }, object: nil)
+        await fulfillment(of: [moved], timeout: 5)
+        XCTAssertEqual(panel.selectedID, id)
+    }
+
+    @MainActor
     func testClickSelectedTileAfterDragExitNeedsNoHoverReentry() async throws {
         _ = NSApplication.shared
         // Use a real window number so the visibility probe keeps the fixture.

@@ -20,6 +20,7 @@ public final class SwitcherController {
     private var items: [SwitcherItem] = []
     private var selection = 0
     private var highlightedID: Int?
+    private var pendingDrop: (id: Int, space: Int)?
     private var scope: SwitcherScope = .allWindows
     private var sticky = false
     private var query = ""
@@ -65,13 +66,14 @@ public final class SwitcherController {
     }
 
     init(client: YabaiClient, cache: ThumbnailCache, config: AppConfig, focuser: WindowFocuser? = nil,
-         panel: SwitcherPanel, spacesPanel: SpacesPanel) {
+         panel: SwitcherPanel, spacesPanel: SpacesPanel, saAvailable: Bool? = nil) {
         self.panel = panel
         self.spacesPanel = spacesPanel
         self.focuser = focuser ?? WindowFocuser(client: client)
         self.client = client
         self.cache = cache
         self.config = config
+        if let saAvailable { self.saAvailable = saAvailable }
         panel.onHover = { [weak self] idx in
             guard let self else { return }
             guard SpacesInteraction.hoverPasses(gate: self.pointerGate, pointer: NSEvent.mouseLocation) else { return }
@@ -89,6 +91,7 @@ public final class SwitcherController {
             guard let self, let idx = self.items.firstIndex(where: { $0.id == id }),
                   SpacesInteraction.hoverPasses(gate: self.pointerGate, pointer: NSEvent.mouseLocation) else { return }
             self.pointerGate = nil
+            self.pendingDrop = nil
             self.highlightedID = id
             self.select(idx)
             self.spacesPanel.updateSelection(id)
@@ -170,6 +173,7 @@ public final class SwitcherController {
     public func open(scope: SwitcherScope, sticky: Bool, backward: Bool = false) -> Bool {
         guard config.switcherEnabled else { return false }
         self.scope = scope
+        pendingDrop = nil
         self.sticky = sticky
         if sticky { panel.hide() } else { spacesPanel.hide() }  // never both on screen
         self.query = ""
@@ -305,6 +309,7 @@ public final class SwitcherController {
     private func hide() {
         generation += 1
         sticky = false
+        pendingDrop = nil
         ignoreResignUntil = nil
         mutationsInFlight = 0
         renderPending = false
@@ -320,6 +325,7 @@ public final class SwitcherController {
     }
 
     private func showSelection() {
+        pendingDrop = nil
         if cards != nil {
             highlightedID = items.indices.contains(selection) ? items[selection].id : nil
             spacesPanel.updateSelection(highlightedID)
@@ -337,6 +343,7 @@ public final class SwitcherController {
         renderPending = false
         if saAvailable && !config.switcherFollowMove {
             // Instant yabai move: stay open so several windows can be moved.
+            pendingDrop = (id, space)
             mutationsInFlight += 1
             mover.move(windowId: id, toSpace: space, follow: false) { [weak self] in self?.afterMutation() }
         } else {
@@ -478,11 +485,19 @@ public final class SwitcherController {
         let selectedID = items.indices.contains(selection) ? items[selection].id : nil
         rebuildItems()
         if items.isEmpty && !sticky { hide(); return }
-        if let id = selectedID, let idx = items.firstIndex(where: { $0.id == id }) {
+        // The source tile lost hover during the drag. A stationary pointer
+        // won't re-enter the rebuilt tile, so restore both selection and outline.
+        if let drop = pendingDrop,
+           let idx = items.firstIndex(where: { $0.id == drop.id && $0.space == drop.space }) {
+            selection = idx
+            highlightedID = drop.id
+            pendingDrop = nil
+        } else if let id = selectedID, let idx = items.firstIndex(where: { $0.id == id }) {
             selection = idx
         } else {
             selection = max(0, min(selection, items.count - 1))
         }
+        if mutationsInFlight == 0 { pendingDrop = nil }
         render()
     }
 
@@ -536,6 +551,7 @@ public final class SwitcherController {
     }
 
     private func queryChanged() {
+        pendingDrop = nil
         rebuildItems()
         // The best match by recency, wherever its card sits.
         let first = SwitcherModel.build(windows: lastWindows, mru: mru.ids, scope: scope, query: query)
