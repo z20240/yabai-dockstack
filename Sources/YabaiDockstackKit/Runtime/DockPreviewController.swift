@@ -153,7 +153,8 @@ public final class DockPreviewController {
 
         Task { [weak self] in
             guard let self else { return }
-            let fresh = await self.capturer.captureOnScreen(windowIDs: Set(wins.map { $0.id }))
+            let ids = Set(wins.map { $0.id })
+            let fresh = await self.capturer.capturePreviews(windowIDs: ids, missing: ids.filter { !self.cache.contains($0) })
             guard !fresh.isEmpty else { return }
             for (id, img) in fresh { self.cache.put(id, img) }
             await MainActor.run {
@@ -164,16 +165,6 @@ public final class DockPreviewController {
                                 },
                                 onClose: { [weak self] id in self?.closeWindow(id) })
             }
-        }
-    }
-
-    /// Warm the cache with currently on-screen windows (call on yabai signals).
-    public func warmCache() {
-        let ids = Set(client.queryWindows().map { $0.id })
-        Task { [weak self] in
-            guard let self else { return }
-            let fresh = await self.capturer.captureOnScreen(windowIDs: ids)
-            for (id, img) in fresh { self.cache.put(id, img) }
         }
     }
 }

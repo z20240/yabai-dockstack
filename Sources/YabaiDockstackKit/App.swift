@@ -139,12 +139,15 @@ public enum YabaiDockstack {
 
         let coordinator = RefreshCoordinator(config: config, client: client) { stacks in
             renderer.update(stacks)
-            dockController?.warmCache()
         }
         let strip = WindowStripController(client: client, focuser: focuser)
         strip.setEnabled(config.windowStrip)
         strip.setScale(config.windowStripScale)
+        let warmer = ThumbnailWarmer(cache: thumbCache)
         coordinator.onWindows = { windows in
+            DispatchQueue.main.async {
+                warmer.update(windows, enabled: config.switcherEnabled || config.dockPreview)
+            }
             switcher.noteWindows(windows)
             strip.update(windows: windows)
         }

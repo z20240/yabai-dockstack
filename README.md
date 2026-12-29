@@ -465,11 +465,11 @@ ordered most-recently-used:
 Hover a **Dock app icon** to pop up that app's windows across all spaces; click one
 to jump to its space and focus it (like a Windows-taskbar peek / DockView).
 
-- **Thumbnails:** a live thumbnail is shown for windows on a currently-visible
-  space. For windows on **other spaces** macOS cannot produce a live image
-  (verified: ScreenCaptureKit returns `-3811` for off-screen windows), so the app
-  shows the **last cached thumbnail** (captured while the window was on-screen) or,
-  if none, the **app icon + title**. Either way the entry is clickable.
+- **Thumbnails:** On macOS 26 and later, Dock previews and the switcher also
+  request missing thumbnails from other Spaces. Some windows, especially
+  inactive fullscreen windows, may be unavailable. Dockstack automatically
+  caches previews when you visit a Space, even with the switcher closed.
+  If no image is available, the app icon and title remain clickable.
 - **Permissions:** this feature needs **Accessibility** (to detect the hovered
   Dock icon) and **Screen Recording** (to capture thumbnails). Open **Settings →
   Permissions**: it shows each permission's live status (✓ / ✗) with a **Grant…**
