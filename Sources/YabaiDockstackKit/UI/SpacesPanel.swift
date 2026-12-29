@@ -33,7 +33,7 @@ public final class SpacesPanel {
     private var cardViews: [Int: SpacesCardView] = [:]
     private var cardRects: [(space: Int, rect: CGRect, isFullscreen: Bool)] = []
     private var tileSpace: [Int: Int] = [:]
-    private var selectedID: Int?
+    private(set) var selectedID: Int?
     private var ghost: NSView?
     private var drag: (windowID: Int?, space: Int)?
 
