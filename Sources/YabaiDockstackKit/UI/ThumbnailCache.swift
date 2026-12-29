@@ -1,9 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// LRU cache of the most recent thumbnail per window (CGWindowID). Populated while
-/// a window is on-screen; serves the last-known image when it later moves to a
-/// hidden space (where live capture is impossible).
+/// Shared LRU cache of the last successful thumbnail per window (CGWindowID).
 public final class ThumbnailCache {
     private let limit: Int
     private var store: [Int: CGImage] = [:]
