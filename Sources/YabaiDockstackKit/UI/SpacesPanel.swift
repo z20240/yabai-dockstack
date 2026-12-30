@@ -42,9 +42,11 @@ public final class SpacesPanel {
     public var isVisible: Bool { panel?.isVisible ?? false }
 
     public func show(cards: [SpaceCard], thumbnails: [Int: CGImage], wallpaper: NSImage?,
-                     query: String, selectedID: Int?) {
+                     query: String, selectedID: Int?, scale: CGFloat = 1, animated: Bool = false) {
         let p = panel ?? makePanel()
         panel = p
+        p.animationBehavior = animated ? .utilityWindow : .none
+        let previousScroll = p.isVisible ? body?.visibleRect.origin : nil
         endDrag()
         tiles = [:]; cardViews = [:]; cardRects = []; tileSpace = [:]; tileFrames = [:]
         self.selectedID = selectedID
@@ -52,20 +54,23 @@ public final class SpacesPanel {
         let screen = NSScreen.main ?? NSScreen.screens.first
         let vf = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         let pad: CGFloat = 18, gap: CGFloat = 12, searchH: CGFloat = 40
-        let maxW = vf.width * 0.86 - pad * 2
-        let maxH = vf.height * 0.8 - pad * 2 - searchH
+        let zoom = min(2, max(0.75, scale))
+        let maxW = vf.width * min(0.97, 0.86 * max(1, zoom)) - pad * 2
+        let maxH = vf.height * min(0.94, 0.8 * max(1, zoom)) - pad * 2 - searchH
 
         let groups = Dictionary(grouping: cards, by: \.display).sorted { $0.key < $1.key }
         let multiDisplay = groups.count > 1
         let displayH: CGFloat = multiDisplay ? 24 : 0
-        // Card size: as large as fits (300 → 200 pt wide), desktop-shaped.
-        var cardW: CGFloat = 300, cols = 1
+        // Preserve the requested zoom when rows overflow; scroll vertically.
+        let ceiling = min(maxW - 16, maxH / 0.62)
+        var cardW = min(ceiling, 300 * zoom), cols = 1
         func bodyHeight(_ w: CGFloat) -> CGFloat {
             cols = max(1, min(cards.count, Int((maxW + gap) / (w + gap))))
             let rows = groups.reduce(0) { $0 + ($1.value.count + cols - 1) / cols }
-            return CGFloat(groups.count) * displayH + CGFloat(rows) * (w * 0.62 + gap) - gap
+            return CGFloat(groups.count) * displayH + CGFloat(rows) * ((w * 0.62).rounded() + gap) - gap
         }
-        while cardW > 200 && bodyHeight(cardW) > maxH { cardW -= 10 }
+        let minimum = min(ceiling, zoom > 1 ? 300 * zoom : 200 * zoom)
+        while cardW > minimum && bodyHeight(cardW) > maxH { cardW = max(minimum, cardW - 10) }
         let bodyH = bodyHeight(cardW)
         let cardH = (cardW * 0.62).rounded()
         let usedCols = min(cols, groups.map(\.value.count).max() ?? 1)
@@ -136,12 +141,17 @@ public final class SpacesPanel {
         effect.addSubview(content)
         shell.addSubview(effect)
 
-        p.setFrame(CGRect(x: vf.midX - size.width / 2, y: vf.midY - size.height / 2 + vf.height * 0.04,
+        p.setFrame(CGRect(x: vf.midX - size.width / 2, y: min(vf.maxY - size.height, vf.midY - size.height / 2 + vf.height * 0.04),
                           width: size.width, height: size.height), display: true)
         p.contentView = shell
         p.acceptsKeys = true
         p.makeKeyAndOrderFront(nil)
+        if let previousScroll, scrolls { body.scroll(previousScroll) }
         scrollIntoView(selectedID)
+    }
+
+    func updateThumbnails(_ images: [Int: CGImage]) {
+        for (id, image) in images { tiles[id]?.updateThumbnail(image) }
     }
 
     public func updateSelection(_ id: Int?) {
@@ -367,6 +377,7 @@ private final class SpacesTileView: PressTrackingView {
 
     private let id: Int
     private let matches: Bool
+    private let image = NSImageView()
     private let preview: NSView
     private let closeButton = NSButton()
 
@@ -394,7 +405,7 @@ private final class SpacesTileView: PressTrackingView {
         preview.layer?.borderColor = NSColor.controlAccentColor.cgColor
         addSubview(preview)
 
-        let image = NSImageView(frame: preview.bounds)
+        image.frame = preview.bounds
         image.image = thumbnail.map { NSImage(cgImage: $0, size: .zero) } ?? appIcon
         image.imageScaling = .scaleProportionallyUpOrDown
         preview.addSubview(image)
@@ -440,6 +451,14 @@ private final class SpacesTileView: PressTrackingView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func updateThumbnail(_ thumbnail: CGImage) {
+        let aspect = CGFloat(thumbnail.width) / CGFloat(max(thumbnail.height, 1))
+        preview.frame = Self.aspectFitRect(aspect: aspect, in: bounds)
+        image.frame = preview.bounds
+        image.image = NSImage(cgImage: thumbnail, size: .zero)
+        closeButton.frame.origin.y = preview.bounds.height - 22
+    }
 
     private static func aspectFitRect(aspect: CGFloat, in bounds: CGRect) -> CGRect {
         let boundedAspect = max(aspect, 0.1)

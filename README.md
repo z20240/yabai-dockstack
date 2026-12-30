@@ -513,6 +513,14 @@ its app icon and project name; the space you're on is marked **Current**. Type
 to filter — windows that don't match are dimmed. Arrow keys / Enter / click
 focus a window; clicking an empty part of a card goes to that space.
 
+In **Settings → Switcher**, choose **Spaces view size** from 75% to 200%
+(default 125%). Larger cards scroll vertically when they exceed the screen.
+**Animate switcher opening and closing** is off by default and applies to
+both switchers. It leaves macOS Space transitions unchanged.
+
+Spaces View refreshes available thumbnails when opened and again two seconds
+after each capture finishes. Updates preserve scroll position and active drags.
+
 - **Drag a window** onto another space to move it there, including into the
   space you're on. The same works by dragging a chip in the window strip.
   - With yabai's scripting addition: the move is instant and the switcher

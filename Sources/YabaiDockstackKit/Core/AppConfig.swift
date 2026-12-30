@@ -76,6 +76,8 @@ public struct AppConfig: Codable, Equatable {
     public var switcherHotkeySpace: String
     /// Focus the destination space after a Spaces View window drop.
     public var switcherFollowMove: Bool
+    public var spacesScale: Double
+    public var switcherAnimations: Bool
     /// Show the current macOS desktop wallpaper behind Spaces View.
     public var switcherWallpaper: Bool
     /// User-selected wallpaper file used by Spaces View.
@@ -119,6 +121,8 @@ public struct AppConfig: Codable, Equatable {
         switcherHotkeyApp: "alt - 0x32",
         switcherHotkeySpace: "",
         switcherFollowMove: false,
+        spacesScale: 1.25,
+        switcherAnimations: false,
         switcherWallpaper: false,
         switcherWallpaperPath: "",
         switcherWallpaperDarkPath: "")

@@ -60,6 +60,20 @@ public enum SpacesSwitcherModel {
             .sorted { $0.index < $1.index }
     }
 
+    /// Project only the displayed items. The original window list remains
+    /// authoritative if yabai rejects a move or the destination disappears.
+    static func projectMoves(_ items: [SwitcherItem], destinations: [Int: Int],
+                             spaces: [SpaceInfo]) -> [SwitcherItem] {
+        guard !destinations.isEmpty else { return items }
+        return items.map { item in
+            guard let target = destinations[item.id],
+                  let space = spaces.first(where: { $0.index == target }) else { return item }
+            return SwitcherItem(id: item.id, pid: item.pid, app: item.app, title: item.title,
+                                space: target, display: space.display, hasFocus: item.hasFocus,
+                                keyword: item.keyword)
+        }
+    }
+
     /// Keyboard order: matching tiles, card by card.
     public static func selectable(_ cards: [SpaceCard]) -> [SwitcherItem] {
         cards.flatMap { $0.tiles.filter(\.matches).map(\.item) }

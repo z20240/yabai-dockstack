@@ -69,6 +69,9 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let switcherAllRecorder = RecordHotkeyControl(frame: .zero)
     private let switcherAppRecorder = RecordHotkeyControl(frame: .zero)
     private let switcherSpaceRecorder = RecordHotkeyControl(frame: .zero)
+    private let spacesSize = NSPopUpButton()
+    private let spacesScales = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
+    private let switcherAnimations = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let spacesFocusDestinationCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let spacesWallpaperCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let spacesWallpaperPathField = NSTextField()
@@ -252,6 +255,11 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         switcherAppearancePopup.target = self; switcherAppearancePopup.action = #selector(changed)
         switcherHoldCheck.target = self; switcherHoldCheck.action = #selector(changed)
         switcherCmdTabCheck.target = self; switcherCmdTabCheck.action = #selector(changed)
+        spacesSize.addItems(withTitles: spacesScales.map { "\(Int($0 * 100))%" })
+        spacesSize.target = self
+        spacesSize.action = #selector(changed)
+        switcherAnimations.target = self
+        switcherAnimations.action = #selector(changed)
         spacesFocusDestinationCheck.target = self; spacesFocusDestinationCheck.action = #selector(changed)
         spacesWallpaperCheck.target = self; spacesWallpaperCheck.action = #selector(changed)
         spacesWallpaperChooseButton.target = self; spacesWallpaperChooseButton.action = #selector(chooseWallpaper)
@@ -446,6 +454,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         switcherEnableCheck.title = L10n.t("ui.switcher.enable")
         switcherHoldCheck.title = L10n.t("ui.switcher.holdToCycle")
         switcherCmdTabCheck.title = L10n.t("ui.switcher.captureCmdTab")
+        switcherAnimations.title = L10n.t("ui.switcher.animations")
         spacesFocusDestinationCheck.title = L10n.t("ui.spaces.focusDestination")
         spacesWallpaperCheck.title = L10n.t("ui.spaces.wallpaper")
         spacesWallpaperChooseButton.title = L10n.t("ui.spaces.chooseWallpaper")
@@ -479,6 +488,8 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
             row(L10n.t("ui.switcher.hotkeySearch"), switcherSearchRecorder),
             [NSGridCell.emptyContentView, switcherSearchHint],
             [NSGridCell.emptyContentView, switcherCmdTabCheck],
+            row(L10n.t("ui.spaces.size"), spacesSize),
+            [NSGridCell.emptyContentView, switcherAnimations],
             [NSGridCell.emptyContentView, spacesFocusDestinationCheck],
             [NSGridCell.emptyContentView, spacesWallpaperCheck],
             row(L10n.t("ui.spaces.wallpaperPath"), wallpaperControls),
@@ -488,7 +499,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         switcherGrid.column(at: 0).xPlacement = NSGridCell.Placement.trailing
         switcherGrid.rowAlignment = NSGridRow.Alignment.firstBaseline
         switcherGrid.columnSpacing = 12
-        switcherGrid.rowSpacing = 12
+        switcherGrid.rowSpacing = 8
 
         let switcherHint = NSTextField(wrappingLabelWithString: L10n.t("ui.switcher.hint"))
         switcherHint.font = .systemFont(ofSize: 11)
@@ -504,19 +515,26 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         switcherStack.spacing = 14
         switcherStack.translatesAutoresizingMaskIntoConstraints = false
 
-        let switcherPane = NSView()
+        let switcherScroll = NSScrollView()
+        switcherScroll.drawsBackground = false
+        switcherScroll.hasVerticalScroller = true
+        switcherScroll.autohidesScrollers = true
+        let switcherPane = FlippedView(frame: .zero)
+        switcherPane.translatesAutoresizingMaskIntoConstraints = false
+        switcherScroll.documentView = switcherPane
         switcherPane.addSubview(switcherStack)
         NSLayoutConstraint.activate([
+            switcherPane.widthAnchor.constraint(equalTo: switcherScroll.contentView.widthAnchor),
             switcherStack.leadingAnchor.constraint(equalTo: switcherPane.leadingAnchor, constant: 20),
             switcherStack.trailingAnchor.constraint(equalTo: switcherPane.trailingAnchor, constant: -20),
             switcherStack.topAnchor.constraint(equalTo: switcherPane.topAnchor, constant: 20),
-            switcherStack.bottomAnchor.constraint(lessThanOrEqualTo: switcherPane.bottomAnchor, constant: -20),
+            switcherStack.bottomAnchor.constraint(equalTo: switcherPane.bottomAnchor, constant: -20),
             switcherHint.widthAnchor.constraint(lessThanOrEqualTo: switcherStack.widthAnchor),
         ])
 
         let switcherItem = NSTabViewItem()
         switcherItem.label = L10n.t("ui.tab.switcher")
-        switcherItem.view = switcherPane
+        switcherItem.view = switcherScroll
 
         // --- Hyper Key tab ---
         hyperSourcePopup.removeAllItems()
@@ -560,7 +578,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         hyperItem.view = hyperPane
 
         // --- NSTabView as the window's content view ---
-        let tabView = NSTabView()
+        let tabView = NSTabView(frame: window?.contentView?.bounds ?? .zero)
         tabView.addTabViewItem(appearanceItem)
         tabView.addTabViewItem(yabaiItem)
         tabView.addTabViewItem(keyboardItem)
@@ -627,6 +645,8 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         switcherCmdTabCheck.state = config.switcherCaptureCmdTab ? .on : .off
         // ⌘⇥ capture rides on the hold-to-cycle tap; make the dependency visible.
         switcherCmdTabCheck.isEnabled = config.switcherEnabled && config.switcherHoldToCycle
+        spacesSize.selectItem(at: spacesScales.firstIndex(of: config.spacesScale) ?? 2)
+        switcherAnimations.state = config.switcherAnimations ? .on : .off
         spacesFocusDestinationCheck.state = config.switcherFollowMove ? .on : .off
         spacesWallpaperCheck.state = config.switcherWallpaper ? .on : .off
         spacesWallpaperPathField.stringValue = config.switcherWallpaperPath
@@ -744,6 +764,8 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
             (0..<Self.switcherAppearanceOrder.count).contains(sIdx) ? sIdx : 0]
         config.switcherHoldToCycle = switcherHoldCheck.state == .on
         config.switcherCaptureCmdTab = switcherCmdTabCheck.state == .on
+        config.spacesScale = spacesScales[max(0, spacesSize.indexOfSelectedItem)]
+        config.switcherAnimations = switcherAnimations.state == .on
         config.switcherFollowMove = spacesFocusDestinationCheck.state == .on
         config.switcherWallpaper = spacesWallpaperCheck.state == .on
         config.switcherWallpaperPath = spacesWallpaperPathField.stringValue
