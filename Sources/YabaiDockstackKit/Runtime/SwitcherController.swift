@@ -20,6 +20,9 @@ public final class SwitcherController {
     private var items: [SwitcherItem] = []
     private var selection = 0
     private var highlightedID: Int?
+    private var switching = false
+    private var previewTask: Task<Void, Never>?
+    private var projectedSpaces: [Int: Int] = [:]
     private var scope: SwitcherScope = .allWindows
     private var sticky = false
     private var query = ""
@@ -118,9 +121,12 @@ public final class SwitcherController {
         spacesPanel.onKeyEvent = { [weak self] ev in self?.handleStickyKey(ev) ?? false }
         spacesPanel.onResignKey = { [weak self] in
             guard let self, self.sticky else { return }
+            if self.switching { self.hide(); return }
             if self.mutationsInFlight > 0 || (self.ignoreResignUntil.map { Date() < $0 } ?? false) {
                 // Let the window server finish handing key status over first.
-                DispatchQueue.main.async { self.spacesPanel.regainKey() }
+                DispatchQueue.main.async {
+                    if self.sticky && !self.switching { self.spacesPanel.regainKey() }
+                }
             } else {
                 self.cancel()
             }
@@ -133,7 +139,7 @@ public final class SwitcherController {
         refreshWallpaper()
     }
 
-    public var isOpen: Bool { panel.isVisible || spacesPanel.isVisible }
+    public var isOpen: Bool { !switching && (panel.isVisible || spacesPanel.isVisible) }
 
     private func displayableWindows(_ wins: [YabaiWindow]) -> [YabaiWindow] {
         let filtered = visibilityProbe.liveWindowIDs(wins).map { ids in
@@ -168,6 +174,8 @@ public final class SwitcherController {
     @discardableResult
     public func open(scope: SwitcherScope, sticky: Bool, backward: Bool = false) -> Bool {
         guard config.switcherEnabled else { return false }
+        switching = false
+        projectedSpaces.removeAll()
         self.scope = scope
         self.sticky = sticky
         if sticky { panel.hide() } else { spacesPanel.hide() }  // never both on screen
@@ -220,12 +228,40 @@ public final class SwitcherController {
         // Search switcher with nothing matching or nothing highlighted: Enter does nothing.
         guard let idx = actionIndex else { if !sticky { cancel() }; return }
         let id = items[idx].id
+        guard !switching else { return }
         mru.touch(id)
         lastCommitID = id
         lastCommitAt = Date()
-        hide()
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            self?.focuser.focus(windowId: id)
+        switchTo(.focusWindow(id))
+    }
+
+    /// Leave the overlay over the old desktop until focus changes. Never wait
+    /// on the event tap or let a delayed completion dismiss a reopened panel.
+    private func switchTo(_ action: CardClick) {
+        guard !switching, action != .nothing else { return }
+        let waitForFocus = sticky
+        if waitForFocus {
+            switching = true
+            previewTask?.cancel()
+            generation += 1
+        }
+        let request = generation
+        let finish = { [weak self] in
+            guard let self, self.switching, self.generation == request else { return }
+            self.hide()
+        }
+        DispatchQueue.global(qos: .userInteractive).async { [client, focuser] in
+            switch action {
+            case .focusSpace(let space): client.focus(spaceId: space)
+            case .focusWindow(let id): focuser.focus(windowId: id)
+            case .nothing: break
+            }
+            if waitForFocus { DispatchQueue.main.async(execute: finish) }
+        }
+        if waitForFocus {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: finish)
+        } else {
+            hide()
         }
     }
 
@@ -259,7 +295,8 @@ public final class SwitcherController {
             let all = SwitcherModel.build(windows: lastWindows, mru: mru.ids, scope: scope, query: "")
                 .filter { !pendingCloseIDs.contains($0.id) }
             let shownSpaces = spaces.isEmpty ? SpacesSwitcherModel.spacesFromWindows(lastWindows) : spaces
-            let c = SpacesSwitcherModel.build(items: all, windows: lastWindows, spaces: shownSpaces,
+            let projected = SpacesSwitcherModel.projectMoves(all, destinations: projectedSpaces, spaces: shownSpaces)
+            let c = SpacesSwitcherModel.build(items: projected, windows: lastWindows, spaces: shownSpaces,
                                               labels: spaceLabels, matching: Set(items.map(\.id)))
             cards = c
             items = SpacesSwitcherModel.selectable(c)
@@ -279,6 +316,7 @@ public final class SwitcherController {
     }
 
     private func render() {
+        guard !switching else { return }
         if spacesPanel.isDragging { renderPending = true; return }
         pointerGate = NSEvent.mouseLocation
         // Never both on screen, whichever view this render picks (open() only
@@ -290,16 +328,20 @@ public final class SwitcherController {
                                     uniquingKeysWith: { a, _ in a })
             spacesPanel.spaceDragEnabled = saAvailable
             spacesPanel.show(cards: cards, thumbnails: thumbs, wallpaper: config.switcherWallpaper ? wallpaper : nil,
-                             query: query, selectedID: highlightedID)
+                             query: query, selectedID: highlightedID, scale: config.spacesScale,
+                             animated: config.switcherAnimations)
         } else {
             panel.show(items: displayItems(),
                        appearance: SwitcherAppearance(rawValue: config.switcherAppearance) ?? .thumbnails,
-                       selection: selection, query: query, keyboardFocus: sticky)
+                       selection: selection, query: query, keyboardFocus: sticky, animated: config.switcherAnimations)
         }
     }
 
     private func hide() {
+        switching = false
         generation += 1
+        previewTask?.cancel()
+        projectedSpaces.removeAll()
         sticky = false
         ignoreResignUntil = nil
         mutationsInFlight = 0
@@ -329,12 +371,20 @@ public final class SwitcherController {
     private func dropWindow(_ id: Int, on space: Int) {
         let fullscreen = Set(spaces.filter(\.isNativeFullscreen).map(\.index))
         guard let mover, let window = lastWindows.first(where: { $0.id == id }),
-              SpacesInteraction.moveAllowed(from: window.space, to: space, fullscreen: fullscreen) else { return }
+              SpacesInteraction.moveAllowed(from: projectedSpaces[id] ?? window.space, to: space, fullscreen: fullscreen) else { return }
         renderPending = false
         if saAvailable && !config.switcherFollowMove {
             // Instant yabai move: stay open so several windows can be moved.
+            // Move the tile immediately, then reconcile against yabai after the queue drains.
+            projectedSpaces[id] = space
             mutationsInFlight += 1
             mover.move(windowId: id, toSpace: space, follow: false) { [weak self] in self?.afterMutation() }
+            rebuildItems()
+            if let idx = items.firstIndex(where: { $0.id == id }) {
+                selection = idx
+                highlightedID = id
+            }
+            render()
         } else {
             hide()  // the SIP-free walk needs the real window, not our panel, under the cursor
             mover.move(windowId: id, toSpace: space, follow: true)
@@ -354,28 +404,20 @@ public final class SwitcherController {
         let recent = SpacesInteraction.recentWindow(inSpace: space, mru: mru.ids, tilesInSpace: tiles)
         let action = SpacesInteraction.cardClick(space: space, saAvailable: saAvailable,
                                                  recentWindowInSpace: recent)
-        guard action != .nothing else { return }
-        hide()
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
-            switch action {
-            case .focusSpace(let s): self.client.focus(spaceId: s)
-            case .focusWindow(let id): self.focuser.focus(windowId: id)
-            case .nothing: break
-            }
-        }
+        switchTo(action)
     }
 
     private func afterMutation() {
         mutationsInFlight = max(0, mutationsInFlight - 1)
         ignoreResignUntil = Date().addingTimeInterval(0.5)  // a late resign from the move itself
-        guard spacesPanel.isVisible else { return }
+        guard !switching, spacesPanel.isVisible else { return }
         spacesPanel.regainKey()
         refreshAsync()
     }
 
     /// The space you're on changed (e.g. a swipe) while the panel is open.
     public func noteActiveSpaceChanged() {
+        if switching { hide(); return }
         guard spacesPanel.isVisible else { return }
         // Space changes can make the window server briefly revoke key status.
         // Keep the sticky search switcher alive while its cards are refreshed.
@@ -442,36 +484,56 @@ public final class SwitcherController {
     /// Re-query yabai and recapture on-screen thumbnails, then re-render in
     /// place (keeps the selected window selected by id).
     private func refreshAsync() {
+        guard !switching else { return }
         generation += 1
         let gen = generation
         let wantSpaces = sticky
+        previewTask?.cancel()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             let wins = self.displayableWindows(self.client.queryWindows())
             let freshSpaces = wantSpaces ? self.client.querySpacesInfo() : nil
             let freshLabels = wantSpaces ? self.client.querySpaceLabels() : nil
             DispatchQueue.main.async {
+                guard gen == self.generation, self.isOpen else { return }
                 if let freshSpaces, !freshSpaces.isEmpty { self.spaces = freshSpaces }
                 if let freshLabels { self.spaceLabels = freshLabels }
                 self.applyRefresh(wins, generation: gen)
+                guard gen == self.generation, self.isOpen else { return }
+                self.refreshPreviews(wins, generation: gen)
             }
-            Task { [weak self] in
-                guard let self else { return }
-                let fresh = await self.capturer.captureOnScreen(windowIDs: Set(wins.map { $0.id }))
-                guard !fresh.isEmpty else { return }
-                for (id, img) in fresh { self.cache.put(id, img) }
-                await MainActor.run {
-                    guard gen == self.generation, self.isOpen else { return }
-                    self.render()
+        }
+    }
+
+    /// One capture pass at a time. Update images in place so refreshes cannot
+    /// reset hover, interrupt a drag or move the scrollbar.
+    private func refreshPreviews(_ wins: [YabaiWindow], generation gen: Int) {
+        let ids = Set(wins.map(\.id))
+        let repeatWhileOpen = sticky
+        let width = sticky ? min(720, max(480, 360 * config.spacesScale)) : 480
+        previewTask = Task { @MainActor [weak self, capturer, cache] in
+            repeat {
+                let fresh = await capturer.captureOnScreen(windowIDs: ids, maxWidth: width)
+                guard !Task.isCancelled, let self, self.generation == gen, self.isOpen else { return }
+                for (id, img) in fresh { cache.put(id, img) }
+                if repeatWhileOpen {
+                    self.spacesPanel.updateThumbnails(fresh)
+                } else {
+                    if !fresh.isEmpty { self.render() }
+                    return
                 }
-            }
+                do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
+            } while !Task.isCancelled
         }
     }
 
     private func applyRefresh(_ wins: [YabaiWindow], generation gen: Int) {
         guard gen == generation, isOpen else { return }
         lastWindows = wins
+        let previousCards = cards
+        let previousHighlight = highlightedID
         let selectedID = items.indices.contains(selection) ? items[selection].id : nil
+        if mutationsInFlight == 0 { projectedSpaces.removeAll() }
         rebuildItems()
         if items.isEmpty && !sticky { hide(); return }
         if let id = selectedID, let idx = items.firstIndex(where: { $0.id == id }) {
@@ -479,11 +541,13 @@ public final class SwitcherController {
         } else {
             selection = max(0, min(selection, items.count - 1))
         }
+        if sticky, cards == previousCards, highlightedID == previousHighlight { return }
         render()
     }
 
     /// Sticky-mode keys (panel is key window). Returns true when consumed.
     private func handleStickyKey(_ ev: NSEvent) -> Bool {
+        if switching { return true }
         if ev.modifierFlags.contains(.command) {
             switch ev.keyCode {
             case 0x0D: closeSelected(); return true    // ⌘W

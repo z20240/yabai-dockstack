@@ -39,9 +39,10 @@ public final class SwitcherPanel {
     public var isVisible: Bool { panel?.isVisible ?? false }
 
     public func show(items: [SwitcherDisplayItem], appearance: SwitcherAppearance,
-                     selection: Int, query: String, keyboardFocus: Bool) {
+                     selection: Int, query: String, keyboardFocus: Bool, animated: Bool = false) {
         let p = panel ?? makePanel()
         panel = p
+        p.animationBehavior = animated ? .utilityWindow : .none
 
         let screen = NSScreen.main ?? NSScreen.screens.first
         let vf = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)

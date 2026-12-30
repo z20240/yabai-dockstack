@@ -4,6 +4,43 @@ import XCTest
 
 final class SwitcherControllerTests: XCTestCase {
     @MainActor
+    func testSpacesScaleEnlargesTilesAndSurvivesConfigReload() throws {
+        _ = NSApplication.shared
+        var config = AppConfig.defaults
+        config.spacesScale = 1.5
+        config.switcherAnimations = true
+        let saved = AppConfig.load(from: try JSONEncoder().encode(config))
+        XCTAssertEqual(saved.spacesScale, 1.5)
+        XCTAssertTrue(saved.switcherAnimations)
+        let panel = SpacesPanel()
+        defer { panel.hide() }
+        let item = SwitcherItem(id: 1, pid: Int(getpid()), app: "Test", title: "",
+                                space: 1, display: 1, hasFocus: false)
+        let card = SpaceCard(space: 1, display: 1, name: "Space 1", isVisible: true,
+                             hasFocus: true, isFullscreen: false,
+                             tiles: [SpaceTile(item: item, aspect: 1.5, matches: true)])
+        panel.show(cards: [card], thumbnails: [:], wallpaper: nil, query: "", selectedID: 1)
+        let original = try XCTUnwrap(panel.tileFrames[1])
+        panel.show(cards: [card], thumbnails: [:], wallpaper: nil, query: "", selectedID: 1,
+                   scale: saved.spacesScale)
+        let enlarged = try XCTUnwrap(panel.tileFrames[1])
+        XCTAssertGreaterThan(enlarged.width, original.width)
+        XCTAssertGreaterThan(enlarged.height, original.height)
+    }
+
+    func testProjectedMoveUsesDestinationDisplayOnlyWhilePending() throws {
+        let item = SwitcherItem(id: 1, pid: 42, app: "Test", title: "",
+                                space: 1, display: 1, hasFocus: false)
+        let spaces = [SpaceInfo(index: 2, display: 3, isVisible: false)]
+        let moved = try XCTUnwrap(SpacesSwitcherModel.projectMoves(
+            [item], destinations: [1: 2], spaces: spaces).first)
+        XCTAssertEqual(moved.space, 2)
+        XCTAssertEqual(moved.display, 3)
+        XCTAssertEqual(SpacesSwitcherModel.projectMoves([item], destinations: [:], spaces: spaces), [item])
+        XCTAssertEqual(SpacesSwitcherModel.projectMoves([item], destinations: [1: 2], spaces: []), [item])
+    }
+
+    @MainActor
     func testFirstSearchOpenUsesOnlySpacesPanelBeforeAndAfterLoading() async throws {
         _ = NSApplication.shared
         let directory = FileManager.default.temporaryDirectory
